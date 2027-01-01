@@ -1,10 +1,16 @@
+import { createLogger } from '../../lib/logger';
 import { formatUtilityMonth } from '../smartMeterTexas/transform';
 import { parseMonthlyXlsBuffer } from './xlsParser';
-import type {
-  AtmosBillingEntry,
-  AtmosMergedMonthlyReading,
-  AtmosMonthlyReading,
+import {
+  BILL_MATCH_MAX_DAYS_BEFORE_DUE,
+  BILL_MATCH_MIN_DAYS_BEFORE_DUE,
+  type AtmosBillingEntry,
+  type AtmosMergedMonthlyReading,
+  type AtmosMonthlyReading,
 } from './types';
+
+const log = createLogger('atmos-transform');
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 const MONTH_NAMES: Record<string, number> = {
   jan: 1,
@@ -79,6 +85,21 @@ function parseAmountUsd(text: string): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
+function extractBillingHistoryTableHtml(html: string): string | null {
+  const byId = html.match(
+    /<table[^>]*\bid\s*=\s*["']BillingHistoryTable["'][^>]*>([\s\S]*?)<\/table>/i
+  );
+  if (byId?.[1]) {
+    return byId[1];
+  }
+
+  // Some portal responses put id on a wrapper and nest the data table.
+  const wrapper = html.match(
+    /<[^>]*\bid\s*=\s*["']BillingHistoryTable["'][^>]*>([\s\S]*?)<table[^>]*>([\s\S]*?)<\/table>/i
+  );
+  return wrapper?.[2] ?? null;
+}
+
 export function parseMonthlyXls(buffer: ArrayBuffer | Buffer): AtmosMonthlyReading[] {
   const rows = parseMonthlyXlsBuffer(buffer);
 
@@ -90,13 +111,27 @@ export function parseMonthlyXls(buffer: ArrayBuffer | Buffer): AtmosMonthlyReadi
   }));
 }
 
+/**
+ * Parse Due Date + Total Amount Due rows from #BillingHistoryTable only.
+ * Payment-history tables elsewhere on the page are ignored.
+ */
 export function parseBillingHistoryFromHtml(html: string): AtmosBillingEntry[] {
+  const tableHtml = extractBillingHistoryTableHtml(html);
+  if (!tableHtml) {
+    log.warn('Atmos billing HTML missing #BillingHistoryTable');
+    return [];
+  }
+
   const entries: AtmosBillingEntry[] = [];
   const seen = new Set<string>();
 
-  const rowMatches = [...html.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
+  const rowMatches = [...tableHtml.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)];
   for (const row of rowMatches) {
     const rowHtml = row[1];
+    if (/due\s*date/i.test(rowHtml) && /total\s*amount/i.test(rowHtml)) {
+      continue;
+    }
+
     if (!/view\s*bill/i.test(rowHtml) && !/\$\s*[\d,]+(?:\.\d{2})?/.test(rowHtml)) {
       continue;
     }
@@ -114,23 +149,24 @@ export function parseBillingHistoryFromHtml(html: string): AtmosBillingEntry[] {
       continue;
     }
 
-    const billDate = parseBillDateFromText(dateMatch[1]);
-    if (!billDate) {
+    const dueDate = parseBillDateFromText(dateMatch[1]);
+    if (!dueDate) {
       continue;
     }
 
-    const key = `${billDate.toISOString()}:${amount}`;
+    const key = `${dueDate.toISOString()}:${amount}`;
     if (seen.has(key)) {
       continue;
     }
     seen.add(key);
 
-    entries.push({ billDate, amountUsd: amount });
+    entries.push({ dueDate, amountUsd: amount });
   }
 
-  return entries.sort((a, b) => a.billDate.getTime() - b.billDate.getTime());
+  return entries.sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
 }
 
+/** @deprecated Prefer matching bills to Charge Date months; kept for callers that still need month bucketing. */
 export function billDateToMonth(billDate: Date): Date {
   return startOfUtcMonth(billDate.getUTCFullYear(), billDate.getUTCMonth() + 1);
 }
@@ -139,6 +175,37 @@ export function estimateCost(ccf: number, ratePerCcf: number): number {
   return Math.round(ccf * ratePerCcf * 100) / 100;
 }
 
+export function matchBillToMonthlyReading(
+  monthlyReadings: AtmosMonthlyReading[],
+  dueDate: Date
+): AtmosMonthlyReading | null {
+  let best: AtmosMonthlyReading | null = null;
+  let bestDeltaDays = Number.POSITIVE_INFINITY;
+
+  for (const reading of monthlyReadings) {
+    const deltaDays = (dueDate.getTime() - reading.chargeDate.getTime()) / MS_PER_DAY;
+    if (
+      deltaDays < BILL_MATCH_MIN_DAYS_BEFORE_DUE ||
+      deltaDays > BILL_MATCH_MAX_DAYS_BEFORE_DUE
+    ) {
+      continue;
+    }
+
+    if (deltaDays < bestDeltaDays) {
+      bestDeltaDays = deltaDays;
+      best = reading;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Merge XLS usage (keyed by Charge Date month) with billing amounts.
+ * Each bill amount is assigned to the XLS row whose Charge Date is the nearest
+ * date before the Due Date within the configured window. Months are never
+ * created from a due date alone.
+ */
 export function mergeMonthlyAndBilling(
   monthlyReadings: AtmosMonthlyReading[],
   billingEntries: AtmosBillingEntry[],
@@ -153,16 +220,27 @@ export function mergeMonthlyAndBilling(
   }
 
   for (const entry of billingEntries) {
-    const monthKey = formatUtilityMonth(billDateToMonth(entry.billDate)).slice(0, 7);
+    const matched = matchBillToMonthlyReading(monthlyReadings, entry.dueDate);
+    if (!matched) {
+      log.warn('Atmos bill unmatched to XLS Charge Date; skipping amount', {
+        dueDate: entry.dueDate.toISOString().slice(0, 10),
+        amountUsd: entry.amountUsd,
+        windowDays: [BILL_MATCH_MIN_DAYS_BEFORE_DUE, BILL_MATCH_MAX_DAYS_BEFORE_DUE],
+      });
+      continue;
+    }
+
+    const monthKey = formatUtilityMonth(matched.month).slice(0, 7);
     monthlyCost.set(monthKey, entry.amountUsd);
   }
 
-  const months = new Set([...monthlyConsumption.keys(), ...monthlyCost.keys()]);
   const results: AtmosMergedMonthlyReading[] = [];
 
-  for (const monthKey of [...months].sort()) {
-    const [year, month] = monthKey.split('-').map((value) => Number.parseInt(value, 10));
-    const consumption = monthlyConsumption.get(monthKey) ?? 0;
+  for (const reading of [...monthlyReadings].sort(
+    (a, b) => a.month.getTime() - b.month.getTime()
+  )) {
+    const monthKey = formatUtilityMonth(reading.month).slice(0, 7);
+    const consumption = monthlyConsumption.get(monthKey) ?? reading.consumption;
     const billedCost = monthlyCost.get(monthKey);
     const cost =
       billedCost ??
@@ -171,7 +249,7 @@ export function mergeMonthlyAndBilling(
         : 0);
 
     results.push({
-      month: startOfUtcMonth(year, month),
+      month: reading.month,
       consumption,
       cost,
     });

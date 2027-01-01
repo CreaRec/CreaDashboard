@@ -8,6 +8,9 @@ vi.mock('../lib/prisma', () => ({
     utilityReading: {
       findMany: vi.fn(),
     },
+    waterDailyReading: {
+      findMany: vi.fn(),
+    },
   },
 }));
 
@@ -23,6 +26,8 @@ vi.mock('../services/waterSmart/sync', () => ({
     lastStatus: null,
     lastError: null,
     recordsCount: 0,
+    lastDataDate: null,
+    stale: false,
   }),
 }));
 
@@ -40,6 +45,7 @@ function createApp() {
 describe('GET /api/water/bills', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(prisma.waterDailyReading.findMany).mockResolvedValue([]);
   });
 
   it('returns billed amounts for months with cost', async () => {
@@ -80,6 +86,8 @@ describe('GET /api/water/bills', () => {
       connected: false,
       syncStatus: null,
       syncError: null,
+      lastDataDate: null,
+      stale: false,
       label: 'Вода (счет)',
       currency: 'USD',
       currentAmount: 216.29,
@@ -98,6 +106,8 @@ describe('GET /api/water/bills', () => {
       lastStatus: 'success',
       lastError: null,
       recordsCount: 12,
+      lastDataDate: new Date('2026-12-26T12:00:00.000Z'),
+      stale: true,
     });
     vi.mocked(prisma.utilityReading.findMany).mockResolvedValue([]);
 
@@ -105,6 +115,8 @@ describe('GET /api/water/bills', () => {
 
     expect(response.body.syncStatus).toBe('success');
     expect(response.body.syncError).toBeNull();
+    expect(response.body.stale).toBe(true);
+    expect(response.body.lastDataDate).toBe('2026-12-26');
   });
 
   it('returns empty readings when no bills exist', async () => {
@@ -114,5 +126,58 @@ describe('GET /api/water/bills', () => {
 
     expect(response.body.currentAmount).toBe(0);
     expect(response.body.readings).toEqual([]);
+  });
+});
+
+describe('GET /api/water/daily', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getWaterSmartStatus).mockResolvedValue({
+      configured: true,
+      lastSync: new Date('2026-12-27T12:00:00.000Z'),
+      lastStatus: 'success',
+      lastError: null,
+      recordsCount: 10,
+      lastDataDate: new Date('2026-12-26T06:00:00.000Z'),
+      stale: true,
+    });
+  });
+
+  it('fills provider gaps as null and reports daysWithData/daysInMonth', async () => {
+    vi.mocked(prisma.waterDailyReading.findMany).mockResolvedValue([
+      {
+        id: '1',
+        accountNumber: 'acct',
+        date: new Date('2026-12-08T06:00:00.000Z'),
+        gallons: 120,
+      },
+      {
+        id: '2',
+        accountNumber: 'acct',
+        date: new Date('2026-12-23T06:00:00.000Z'),
+        gallons: 95,
+      },
+      {
+        id: '3',
+        accountNumber: 'acct',
+        date: new Date('2026-12-26T06:00:00.000Z'),
+        gallons: 88,
+      },
+    ]);
+
+    const response = await request(createApp())
+      .get('/api/water/daily?date=2026-12-15')
+      .expect(200);
+
+    expect(response.body.month).toBe('2026-12');
+    expect(response.body.daysInMonth).toBe(31);
+    expect(response.body.daysWithData).toBe(3);
+    expect(response.body.readings).toHaveLength(31);
+    expect(response.body.readings[7]).toEqual({ date: '2026-12-08', gallons: 120 });
+    expect(response.body.readings[8]).toEqual({ date: '2026-12-09', gallons: null });
+    expect(response.body.readings[21]).toEqual({ date: '2026-12-22', gallons: null });
+    expect(response.body.readings[22]).toEqual({ date: '2026-12-23', gallons: 95 });
+    expect(response.body.stale).toBe(true);
+    expect(response.body.lastDataDate).toBe('2026-12-26');
   });
 });

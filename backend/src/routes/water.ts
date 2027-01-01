@@ -9,6 +9,10 @@ import {
   todayLocal,
 } from '../lib/timezone';
 import { formatUtilityMonth } from '../services/smartMeterTexas/transform';
+import {
+  buildMonthDailySeries,
+  monthCoverageFromDailyDates,
+} from '../services/waterSmart/coverage';
 import { getWaterSmartStatus } from '../services/waterSmart/sync';
 import {
   getWaterSmartConfig,
@@ -43,22 +47,45 @@ router.get('/monthly', async (_req, res) => {
     const latest = readings[readings.length - 1];
     const waterStatus = await getWaterSmartStatus();
 
+    const dailyRows =
+      readings.length === 0
+        ? []
+        : await prisma.waterDailyReading.findMany({
+            where: {
+              date: {
+                gte: startOfMonth(readings[0].month),
+                lte: endOfMonth(readings[readings.length - 1].month),
+              },
+            },
+            select: { date: true },
+          });
+    const dailyDates = dailyRows.map((row) => row.date);
+
     log.debug('Water monthly readings loaded', { count: readings.length });
     res.json({
       connected: isWaterSmartConfigured(),
       syncStatus: waterStatus.lastStatus,
       syncError: waterStatus.lastError,
+      lastDataDate: waterStatus.lastDataDate
+        ? formatLocalDate(waterStatus.lastDataDate)
+        : null,
+      stale: waterStatus.stale,
       label: 'Вода',
       unit: 'gal',
       currency: 'USD',
       currentConsumption: latest?.consumption ?? 0,
       currentCost: latest?.cost ?? 0,
       estimatedCost: config?.waterRatePerGallon !== undefined,
-      readings: readings.map((reading) => ({
-        month: formatUtilityMonth(reading.month),
-        consumption: reading.consumption,
-        cost: reading.cost,
-      })),
+      readings: readings.map((reading) => {
+        const coverage = monthCoverageFromDailyDates(reading.month, dailyDates);
+        return {
+          month: formatUtilityMonth(reading.month),
+          consumption: reading.consumption,
+          cost: reading.cost,
+          daysWithData: coverage.daysWithData,
+          daysInMonth: coverage.daysInMonth,
+        };
+      }),
     });
   } catch (error) {
     log.error('Failed to fetch monthly water data', error);
@@ -85,6 +112,10 @@ router.get('/bills', async (_req, res) => {
       connected: isWaterSmartConfigured(),
       syncStatus: waterStatus.lastStatus,
       syncError: waterStatus.lastError,
+      lastDataDate: waterStatus.lastDataDate
+        ? formatLocalDate(waterStatus.lastDataDate)
+        : null,
+      stale: waterStatus.stale,
       label: 'Вода (счет)',
       currency: 'USD',
       currentAmount: latest?.cost ?? 0,
@@ -116,7 +147,7 @@ router.get('/daily', async (req, res) => {
       anchorDate = todayLocal();
     }
 
-    const readings = await prisma.waterDailyReading.findMany({
+    const storedReadings = await prisma.waterDailyReading.findMany({
       where: {
         date: {
           gte: startOfMonth(anchorDate),
@@ -126,19 +157,26 @@ router.get('/daily', async (req, res) => {
       orderBy: { date: 'asc' },
     });
 
-    const monthLabel = formatLocalDate(startOfMonth(anchorDate)).slice(0, 7);
+    const series = buildMonthDailySeries(anchorDate, storedReadings);
     const waterStatus = await getWaterSmartStatus();
-    log.debug('Water daily readings loaded', { count: readings.length, month: monthLabel });
+    log.debug('Water daily readings loaded', {
+      count: storedReadings.length,
+      daysWithData: series.daysWithData,
+      month: series.month,
+    });
     res.json({
       connected: isWaterSmartConfigured(),
       syncStatus: waterStatus.lastStatus,
       syncError: waterStatus.lastError,
-      month: monthLabel,
+      lastDataDate: waterStatus.lastDataDate
+        ? formatLocalDate(waterStatus.lastDataDate)
+        : null,
+      stale: waterStatus.stale,
+      month: series.month,
       unit: 'gal',
-      readings: readings.map((reading) => ({
-        date: formatLocalDate(reading.date),
-        gallons: reading.gallons,
-      })),
+      daysWithData: series.daysWithData,
+      daysInMonth: series.daysInMonth,
+      readings: series.readings,
     });
   } catch (error) {
     log.error('Failed to fetch daily water data', error);
