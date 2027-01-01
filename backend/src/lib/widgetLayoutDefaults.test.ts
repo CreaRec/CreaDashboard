@@ -43,7 +43,6 @@ describe('widget layout defaults', () => {
       WidgetId.gasMonthly,
       WidgetId.gasBills,
       WidgetId.localRestrictions,
-      WidgetId.calendar,
       WidgetId.reminders,
       WidgetId.notes,
       WidgetId.electricityIntervals,
@@ -55,13 +54,14 @@ describe('widget layout defaults', () => {
     expect(DEFAULT_VISIBILITY[WidgetId.electricityIntervals]).toBe(false);
     expect(DEFAULT_VISIBILITY[WidgetId.electricityCurrent]).toBe(false);
     expect(DEFAULT_VISIBILITY[WidgetId.waterDaily]).toBe(false);
-    expect(DEFAULT_VISIBILITY[WidgetId.calendar]).toBeUndefined();
+    expect(DEFAULT_VISIBILITY[WidgetId.reminders]).toBeUndefined();
   });
 
   it('builds full visibility map with defaults', () => {
     const visibility = getDefaultVisibility();
 
-    expect(visibility[WidgetId.calendar]).toBe(true);
+    expect(visibility[WidgetId.reminders]).toBe(true);
+    expect(visibility[WidgetId.notes]).toBe(true);
     expect(visibility[WidgetId.electricityIntervals]).toBe(false);
     expect(visibility[WidgetId.electricityCurrent]).toBe(false);
   });

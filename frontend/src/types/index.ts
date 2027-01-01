@@ -19,7 +19,6 @@ export type WidgetId =
   | 'gasMonthly'
   | 'gasBills'
   | 'localRestrictions'
-  | 'calendar'
   | 'reminders'
   | 'notes';
 
@@ -172,14 +171,6 @@ export interface SmtStatus {
   recordsCount: number;
 }
 
-export interface CalendarEvent {
-  id: string;
-  title: string;
-  start: string;
-  end?: string;
-  source: 'apple' | 'manual';
-}
-
 export interface Reminder {
   id: string;
   title: string;
@@ -221,7 +212,6 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   gasMonthly: 'Газ (месяц)',
   gasBills: 'Газ (счет)',
   localRestrictions: 'Местные ограничения',
-  calendar: 'Календарь',
   reminders: 'Напоминания',
   notes: 'Заметки',
 };

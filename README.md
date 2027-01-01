@@ -1,6 +1,6 @@
 # CreaDashboard
 
-Home dashboard for utility expenses, calendar events, reminders, and notes.
+Home dashboard for utility expenses, reminders, and notes.
 
 ## Stack
 

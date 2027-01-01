@@ -1,6 +1,5 @@
 import apiFetch from './client';
 import type {
-  CalendarEvent,
   Note,
   Reminder,
   UtilitiesMap,
@@ -8,10 +7,6 @@ import type {
 
 export function fetchUtilities(): Promise<UtilitiesMap> {
   return apiFetch<UtilitiesMap>('/api/utilities');
-}
-
-export function fetchCalendar(): Promise<CalendarEvent[]> {
-  return apiFetch<CalendarEvent[]>('/api/calendar');
 }
 
 export function fetchReminders(): Promise<Reminder[]> {
