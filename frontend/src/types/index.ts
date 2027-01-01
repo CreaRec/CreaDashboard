@@ -1,6 +1,6 @@
 export type UtilityType = 'electricity' | 'water' | 'gas';
 
-export type SyncStatus = 'success' | 'error' | 'skipped' | null;
+export type SyncStatus = 'success' | 'error' | 'skipped' | 'partial' | null;
 
 export interface IntegrationStatusFields {
   connected: boolean;

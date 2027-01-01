@@ -1,16 +1,15 @@
+import { Context } from '@temporalio/activity';
 import { SmtSyncStatus, UtilityType } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { createLogger } from '../../lib/logger';
-import {
-  formatLocalDate,
-  todayLocal,
-  yesterdayLocal,
-} from '../../lib/timezone';
+import { formatLocalDate } from '../../lib/timezone';
 import { isChampionConfigured } from '../../services/championEnergy/types';
+import { resolveIntervalSyncRanges } from '../../services/smartMeterTexas/intervals';
 import { createPortalClient } from '../../services/smartMeterTexas/portalClient';
 import { canRunOdrSync } from '../../services/smartMeterTexas/odrRateLimit';
 import { estimateCost } from '../../services/smartMeterTexas/transform';
 import {
+  getIntervalLookbackDays,
   getSmtConfig,
   isSmtConfigured,
   type SmtMeter,
@@ -78,15 +77,24 @@ export async function syncMonthlyReadings(esiid: string): Promise<number> {
 export async function syncIntervalReadings(esiid: string): Promise<number> {
   const config = requireSmtConfig();
   const client = createPortalClient(config);
-  const intervalDates = [yesterdayLocal(), todayLocal()];
+  const lookbackDays = getIntervalLookbackDays();
+  const ranges = resolveIntervalSyncRanges(lookbackDays);
+
+  log.debug('Fetching interval readings', {
+    lookbackDays,
+    ranges: ranges.map((range) => ({
+      start: formatLocalDate(range.start),
+      end: formatLocalDate(range.end),
+    })),
+  });
 
   let recordsCount = 0;
-  for (const intervalDate of intervalDates) {
-    const intervals = await client.fetchIntervals(esiid, intervalDate, intervalDate);
-    const dateLabel = formatLocalDate(intervalDate);
+  for (const range of ranges) {
+    const intervals = await client.fetchIntervals(esiid, range.start, range.end);
     log.debug('Interval readings fetched', {
       count: intervals.length,
-      date: dateLabel,
+      start: formatLocalDate(range.start),
+      end: formatLocalDate(range.end),
     });
 
     for (const interval of intervals) {
@@ -121,7 +129,9 @@ export async function shouldRunOdr(esiid: string, forceOdr: boolean): Promise<bo
 
   const allowed = await canRunOdrSync(esiid);
   if (!allowed) {
-    log.debug('On-demand meter read skipped: rate limited', { esiid });
+    log.debug('On-demand meter read skipped: recent successful ODR still within cadence', {
+      esiid,
+    });
   }
   return allowed;
 }
@@ -129,9 +139,20 @@ export async function shouldRunOdr(esiid: string, forceOdr: boolean): Promise<bo
 export async function syncOnDemandReading(meter: SmtMeter): Promise<number> {
   const config = requireSmtConfig();
   const client = createPortalClient(config);
-  log.debug('Running on-demand meter read', { esiid: meter.esiid });
+  log.debug('Running on-demand meter read', {
+    esiid: meter.esiid,
+    maxWaitMs: config.odrMaxWaitMs,
+    pollIntervalMs: config.odrPollIntervalMs,
+  });
 
-  const current = await client.fetchCurrentReading(meter);
+  const current = await client.fetchCurrentReading(meter, {
+    onPoll: () => {
+      Context.current().heartbeat({
+        stage: 'odr-poll',
+        esiid: meter.esiid,
+      });
+    },
+  });
   await prisma.electricityMeterSnapshot.upsert({
     where: { esiid: meter.esiid },
     update: {
@@ -167,6 +188,8 @@ export async function logSyncResult(
 
   if (status === SmtSyncStatus.success) {
     log.info('SMT sync completed', { recordsCount });
+  } else if (status === SmtSyncStatus.partial) {
+    log.warn('SMT sync completed with warnings', { recordsCount, error });
   } else if (status === SmtSyncStatus.error) {
     log.error('SMT sync failed', { recordsCount, error });
   }

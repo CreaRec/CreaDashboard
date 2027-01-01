@@ -41,7 +41,10 @@ router.post('/sync', async (req, res) => {
       recordsCount: result.recordsCount,
     });
 
-    if (result.status === SmtSyncStatus.success) {
+    if (
+      result.status === SmtSyncStatus.success ||
+      result.status === SmtSyncStatus.partial
+    ) {
       broadcastDashboardUpdate();
     }
 

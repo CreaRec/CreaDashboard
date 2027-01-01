@@ -1,4 +1,4 @@
-export type SyncStatus = 'success' | 'error' | 'skipped' | null;
+export type SyncStatus = 'success' | 'error' | 'skipped' | 'partial' | null;
 
 export function getIntegrationDotClass(
   connected: boolean,
@@ -21,7 +21,7 @@ export function getIntegrationDotClass(
     return 'bg-emerald-500';
   }
 
-  if (syncStatus === 'skipped') {
+  if (syncStatus === 'partial' || syncStatus === 'skipped') {
     return 'bg-amber-400';
   }
 
@@ -46,6 +46,12 @@ export function getIntegrationStatusTitle(
     return options.lastDataDate
       ? `Данные устарели (последние: ${options.lastDataDate})`
       : 'Данные устарели';
+  }
+
+  if (syncStatus === 'partial') {
+    return syncError
+      ? `Синхронизация с предупреждением: ${syncError}`
+      : 'Синхронизация с предупреждением';
   }
 
   if (syncStatus === 'success') {

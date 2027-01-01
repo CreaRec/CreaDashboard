@@ -26,6 +26,23 @@ Local Postgres/Temporal: `npm run db:up` (uses [`docker-compose.yml`](docker-com
 npm test
 ```
 
+## Smart Meter Texas sync
+
+Hourly Temporal sync pulls monthly + interval usage as the primary result. On-demand
+reads (ODR) are optional: a timeout or failure is logged as `partial` and does not
+fail the sync after usage data is saved. The schedule overlap policy remains `SKIP`.
+
+| Env var | Default | Purpose |
+|---------|---------|---------|
+| `SMT_USERNAME` / `SMT_PASSWORD` | — | Portal credentials (required to enable SMT) |
+| `SMT_ESIID` | — | Optional meter ESIID override |
+| `SMT_SYNC_INTERVAL_MINUTES` | `60` | Temporal schedule interval |
+| `SMT_ODR_MIN_INTERVAL_HOURS` | `4` | Skip ODR when last successful read is newer |
+| `SMT_ODR_MAX_WAIT_MS` | `180000` | Total ODR status-poll budget (~3 minutes) |
+| `SMT_ODR_POLL_INTERVAL_MS` | `15000` | Delay between ODR status polls |
+| `SMT_INTERVAL_LOOKBACK_DAYS` | `5` | Rolling local-day window for 15-min intervals |
+| `ELECTRICITY_RATE_PER_KWH` | — | Estimated cost when Champion bills are absent |
+
 ## Project structure
 
 ```
