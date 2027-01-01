@@ -25,15 +25,26 @@ function startOfUtcMonth(year: number, month: number): Date {
   return new Date(Date.UTC(year, month - 1, 1));
 }
 
-function parseGallons(value: unknown): number {
+/**
+ * Provider gaps arrive as null/undefined/empty — never coerce those to 0.
+ * Explicit numeric 0 is real zero usage and is kept.
+ */
+function parseGallons(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
   if (typeof value === 'number') {
-    return value;
+    return Number.isFinite(value) ? value : null;
   }
   if (typeof value === 'string') {
-    const parsed = Number.parseFloat(value);
-    return Number.isNaN(parsed) ? 0 : parsed;
+    const trimmed = value.trim();
+    if (!trimmed || /^null$/i.test(trimmed) || trimmed === '-') {
+      return null;
+    }
+    const parsed = Number.parseFloat(trimmed);
+    return Number.isNaN(parsed) ? null : parsed;
   }
-  return 0;
+  return null;
 }
 
 export function parseWeatherConsumptionChart(payload: unknown): WaterSmartDailyReading[] {
@@ -62,7 +73,7 @@ export function parseWeatherConsumptionChart(payload: unknown): WaterSmartDailyR
     }
 
     const gallons = parseGallons(consumption[index]);
-    if (gallons === null || gallons === undefined) {
+    if (gallons === null) {
       continue;
     }
 

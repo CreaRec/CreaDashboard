@@ -26,6 +26,7 @@ export default function WaterDailyCard({ data }: WaterDailyCardProps) {
     day: formatDay(reading.date),
     gallons: reading.gallons,
   }));
+  const hasAnyData = data.daysWithData > 0;
 
   return (
     <div className="rounded-xl border border-surface-border bg-surface p-4 shadow-sm">
@@ -44,10 +45,16 @@ export default function WaterDailyCard({ data }: WaterDailyCardProps) {
           label={data.month}
           syncStatus={data.syncStatus}
           syncError={data.syncError}
+          stale={data.stale}
+          lastDataDate={data.lastDataDate}
         />
       </div>
 
-      {chartData.length === 0 ? (
+      <p className="mb-2 text-xs text-gray-500">
+        Данных: {data.daysWithData}/{data.daysInMonth} дн.
+      </p>
+
+      {!hasAnyData ? (
         <p className="text-sm text-gray-500">Нет дневных данных за выбранный месяц.</p>
       ) : (
         <ResponsiveContainer width="100%" height={160}>
@@ -71,7 +78,11 @@ export default function WaterDailyCard({ data }: WaterDailyCardProps) {
                 border: '1px solid #e5e7eb',
                 boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
               }}
-              formatter={(value: number) => [`${value} ${data.unit}`, 'Потребление']}
+              formatter={(value) =>
+                value === null || value === undefined
+                  ? ['нет данных', 'Потребление']
+                  : [`${value} ${data.unit}`, 'Потребление']
+              }
             />
             <Line
               type="monotone"
@@ -80,6 +91,7 @@ export default function WaterDailyCard({ data }: WaterDailyCardProps) {
               strokeWidth={2}
               dot={{ r: 2, fill: COLOR }}
               activeDot={{ r: 4 }}
+              connectNulls={false}
             />
           </LineChart>
         </ResponsiveContainer>

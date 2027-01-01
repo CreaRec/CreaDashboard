@@ -2,8 +2,10 @@ import { Router } from 'express';
 import { UtilityType } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { createLogger } from '../lib/logger';
+import { formatLocalDate } from '../lib/timezone';
 import { isSmtConfigured } from '../services/smartMeterTexas/types';
 import { isWaterSmartConfigured } from '../services/waterSmart/types';
+import { getWaterSmartStatus } from '../services/waterSmart/sync';
 import { isAtmosConfigured } from '../services/atmosEnergy/types';
 import { formatUtilityMonth } from '../services/smartMeterTexas/transform';
 
@@ -25,6 +27,7 @@ router.get('/', async (_req, res) => {
     const readings = await prisma.utilityReading.findMany({
       orderBy: [{ utilityType: 'asc' }, { month: 'asc' }],
     });
+    const waterStatus = await getWaterSmartStatus();
 
     const result: Record<
       string,
@@ -36,6 +39,8 @@ router.get('/', async (_req, res) => {
         connected: boolean;
         currentConsumption: number;
         currentCost: number;
+        lastDataDate: string | null;
+        stale: boolean | null;
         readings: Array<{ month: string; consumption: number; cost: number }>;
       }
     > = {};
@@ -45,21 +50,28 @@ router.get('/', async (_req, res) => {
       const latest = typeReadings[typeReadings.length - 1];
       const meta = utilityMeta[type];
 
+      const connected =
+        type === UtilityType.electricity
+          ? isSmtConfigured()
+          : type === UtilityType.water
+            ? isWaterSmartConfigured()
+            : type === UtilityType.gas
+              ? isAtmosConfigured()
+              : false;
+
       result[type] = {
         type,
         label: meta.label,
         unit: meta.unit,
         currency: meta.currency,
-        connected:
-          type === UtilityType.electricity
-            ? isSmtConfigured()
-            : type === UtilityType.water
-              ? isWaterSmartConfigured()
-              : type === UtilityType.gas
-                ? isAtmosConfigured()
-                : false,
+        connected,
         currentConsumption: latest?.consumption ?? 0,
         currentCost: latest?.cost ?? 0,
+        lastDataDate:
+          type === UtilityType.water && waterStatus.lastDataDate
+            ? formatLocalDate(waterStatus.lastDataDate)
+            : null,
+        stale: type === UtilityType.water ? waterStatus.stale : null,
         readings: typeReadings.map((r) => ({
           month: formatUtilityMonth(r.month),
           consumption: r.consumption,

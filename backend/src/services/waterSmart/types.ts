@@ -94,3 +94,25 @@ export function getWaterSmartConfig(): WaterSmartConfig | null {
 export function isWaterSmartConfigured(): boolean {
   return getWaterSmartConfig() !== null;
 }
+
+/** Days without a newer WaterSmart daily reading before water is considered stale. */
+export function getWaterStaleAfterDays(): number {
+  const parsed = Number(process.env.WATER_STALE_AFTER_DAYS ?? 3);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return 3;
+  }
+  return Math.floor(parsed);
+}
+
+export function isWaterDataStale(
+  lastDataDate: Date | null,
+  now: Date = new Date(),
+  staleAfterDays: number = getWaterStaleAfterDays()
+): boolean {
+  if (!lastDataDate) {
+    return true;
+  }
+
+  const ageMs = now.getTime() - lastDataDate.getTime();
+  return ageMs > staleAfterDays * 24 * 60 * 60 * 1000;
+}

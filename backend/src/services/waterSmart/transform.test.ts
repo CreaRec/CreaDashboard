@@ -19,6 +19,24 @@ describe('waterSmart transform', () => {
     });
   });
 
+  it('skips null/missing provider gallons instead of coercing gaps to zero', () => {
+    const readings = parseWeatherConsumptionChart({
+      data: {
+        chartData: {
+          dailyData: {
+            categories: ['2026-12-08', '2026-12-09', '2026-12-23'],
+            consumption: [12, null, 20],
+          },
+        },
+      },
+    });
+
+    expect(readings).toEqual([
+      { date: parseLocalDate('2026-12-08'), gallons: 12 },
+      { date: parseLocalDate('2026-12-23'), gallons: 20 },
+    ]);
+  });
+
   it('parses billing history and account number from viewBill HTML', () => {
     const accountNumber = parseAccountNumberFromViewBill(viewBillHtml);
     const billing = parseBillingHistoryFromViewBill(viewBillHtml);

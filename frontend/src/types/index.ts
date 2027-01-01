@@ -6,6 +6,8 @@ export interface IntegrationStatusFields {
   connected: boolean;
   syncStatus: SyncStatus;
   syncError: string | null;
+  lastDataDate?: string | null;
+  stale?: boolean | null;
 }
 
 export type WidgetId =
@@ -41,6 +43,8 @@ export interface UtilityData {
   connected: boolean;
   currentConsumption: number;
   currentCost: number;
+  lastDataDate?: string | null;
+  stale?: boolean | null;
   readings: UtilityReading[];
 }
 
@@ -86,12 +90,14 @@ export interface ElectricityCurrentData extends IntegrationStatusFields {
 
 export interface WaterDailyPoint {
   date: string;
-  gallons: number;
+  gallons: number | null;
 }
 
 export interface WaterDailyData extends IntegrationStatusFields {
   month: string;
   unit: string;
+  daysWithData: number;
+  daysInMonth: number;
   readings: WaterDailyPoint[];
 }
 
@@ -107,6 +113,11 @@ export interface WaterBillsData extends IntegrationStatusFields {
   readings: WaterBillPoint[];
 }
 
+export interface WaterMonthlyReading extends UtilityReading {
+  daysWithData?: number;
+  daysInMonth?: number;
+}
+
 export interface WaterMonthlyData extends IntegrationStatusFields {
   label: string;
   unit: string;
@@ -114,7 +125,7 @@ export interface WaterMonthlyData extends IntegrationStatusFields {
   currentConsumption: number;
   currentCost: number;
   estimatedCost: boolean;
-  readings: UtilityReading[];
+  readings: WaterMonthlyReading[];
 }
 
 export interface WaterSmartStatus {

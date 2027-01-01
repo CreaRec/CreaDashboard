@@ -9,6 +9,10 @@ export const ATMOS_BILLING_PATH = '/accountcenter/finance/FinancialTransaction.h
 export const SESSION_TTL_MS = 10 * 60 * 1000;
 export const MIN_REQUEST_INTERVAL_MS = 2000;
 
+/** Charge Date must fall this many days before Due Date to match a bill. */
+export const BILL_MATCH_MIN_DAYS_BEFORE_DUE = 0;
+export const BILL_MATCH_MAX_DAYS_BEFORE_DUE = 35;
+
 export class AtmosApiError extends Error {
   constructor(
     message: string,
@@ -41,7 +45,8 @@ export interface AtmosMonthlyReading {
 }
 
 export interface AtmosBillingEntry {
-  billDate: Date;
+  /** Due Date from #BillingHistoryTable (not a bill/charge date). */
+  dueDate: Date;
   amountUsd: number;
 }
 

@@ -13,8 +13,12 @@ describe('getIntegrationDotClass', () => {
     expect(getIntegrationDotClass(true, 'error')).toBe('bg-red-500');
   });
 
+  it('returns amber when data is stale even if sync succeeded', () => {
+    expect(getIntegrationDotClass(true, 'success', true)).toBe('bg-amber-500');
+  });
+
   it('returns green when the latest sync succeeded', () => {
-    expect(getIntegrationDotClass(true, 'success')).toBe('bg-emerald-500');
+    expect(getIntegrationDotClass(true, 'success', false)).toBe('bg-emerald-500');
   });
 
   it('returns amber when the latest sync was skipped', () => {
@@ -31,6 +35,15 @@ describe('getIntegrationStatusTitle', () => {
     expect(getIntegrationStatusTitle(true, 'error', 'Portal timeout')).toBe(
       'Portal timeout'
     );
+  });
+
+  it('returns a stale message when water data is outdated', () => {
+    expect(
+      getIntegrationStatusTitle(true, 'success', null, {
+        stale: true,
+        lastDataDate: '2026-12-26',
+      })
+    ).toBe('Данные устарели (последние: 2026-12-26)');
   });
 
   it('returns a success message when sync is healthy', () => {

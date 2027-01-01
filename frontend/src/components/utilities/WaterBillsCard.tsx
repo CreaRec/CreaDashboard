@@ -35,6 +35,8 @@ export default function WaterBillsCard({ data }: WaterBillsCardProps) {
           label="WaterSmart"
           syncStatus={data.syncStatus}
           syncError={data.syncError}
+          stale={data.stale}
+          lastDataDate={data.lastDataDate}
         />
       </div>
 
