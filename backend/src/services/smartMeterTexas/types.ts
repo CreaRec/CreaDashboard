@@ -12,8 +12,24 @@ export const SMT_CLIENT_HEADERS: Record<string, string> = {
   referer: `${SMT_BASE_URL}/home`,
 };
 
-export const ODR_POLL_INTERVAL_MS = 15_000;
+/** Default wait between ODR status polls. */
+export const DEFAULT_ODR_POLL_INTERVAL_MS = 15_000;
+/** Default total ODR wait budget (first poll is immediate). */
+export const DEFAULT_ODR_MAX_WAIT_MS = 180_000;
+/** Default minimum age of the last successful ODR before requesting another. */
+export const DEFAULT_ODR_MIN_INTERVAL_HOURS = 4;
+/** Default rolling window for interval usage sync. */
+export const DEFAULT_INTERVAL_LOOKBACK_DAYS = 5;
+/** SMT interval API typically caps a single request around 7 days. */
+export const SMT_INTERVAL_MAX_DAYS_PER_REQUEST = 7;
+/** Hard cap for lookback configuration. */
+export const MAX_INTERVAL_LOOKBACK_DAYS = 30;
+
+/** @deprecated Prefer getOdrPollIntervalMs(); kept for older imports/tests. */
+export const ODR_POLL_INTERVAL_MS = DEFAULT_ODR_POLL_INTERVAL_MS;
+/** @deprecated Prefer getOdrMaxPolls(); historical 45s budget (~4 polls). */
 export const ODR_MAX_POLLS = 4;
+
 export const TOKEN_TTL_MS = 14 * 60 * 1000;
 
 export class SmtApiError extends Error {
@@ -60,6 +76,66 @@ export interface SmtConfig {
   esiid?: string;
   electricityRatePerKwh?: number;
   syncIntervalMinutes: number;
+  odrMinIntervalHours: number;
+  odrMaxWaitMs: number;
+  odrPollIntervalMs: number;
+  intervalLookbackDays: number;
+}
+
+function parsePositiveNumber(raw: string | undefined, fallback: number): number {
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    return fallback;
+  }
+
+  return value;
+}
+
+export function getOdrMinIntervalHours(): number {
+  return parsePositiveNumber(
+    process.env.SMT_ODR_MIN_INTERVAL_HOURS,
+    DEFAULT_ODR_MIN_INTERVAL_HOURS
+  );
+}
+
+export function getOdrMinIntervalMs(): number {
+  return getOdrMinIntervalHours() * 60 * 60 * 1000;
+}
+
+export function getOdrPollIntervalMs(): number {
+  return Math.floor(
+    parsePositiveNumber(process.env.SMT_ODR_POLL_INTERVAL_MS, DEFAULT_ODR_POLL_INTERVAL_MS)
+  );
+}
+
+export function getOdrMaxWaitMs(): number {
+  return Math.floor(
+    parsePositiveNumber(process.env.SMT_ODR_MAX_WAIT_MS, DEFAULT_ODR_MAX_WAIT_MS)
+  );
+}
+
+/**
+ * Number of status polls for an ODR. The first poll runs immediately; remaining
+ * polls are spaced by getOdrPollIntervalMs() until the max wait budget is spent.
+ */
+export function getOdrMaxPolls(): number {
+  const pollIntervalMs = getOdrPollIntervalMs();
+  const maxWaitMs = getOdrMaxWaitMs();
+  return Math.max(1, Math.floor(maxWaitMs / pollIntervalMs) + 1);
+}
+
+export function getIntervalLookbackDays(): number {
+  const days = Math.floor(
+    parsePositiveNumber(
+      process.env.SMT_INTERVAL_LOOKBACK_DAYS,
+      DEFAULT_INTERVAL_LOOKBACK_DAYS
+    )
+  );
+  return Math.min(days, MAX_INTERVAL_LOOKBACK_DAYS);
 }
 
 export function getSmtConfig(): SmtConfig | null {
@@ -82,6 +158,10 @@ export function getSmtConfig(): SmtConfig | null {
         ? electricityRatePerKwh
         : undefined,
     syncIntervalMinutes: Number(process.env.SMT_SYNC_INTERVAL_MINUTES ?? 60),
+    odrMinIntervalHours: getOdrMinIntervalHours(),
+    odrMaxWaitMs: getOdrMaxWaitMs(),
+    odrPollIntervalMs: getOdrPollIntervalMs(),
+    intervalLookbackDays: getIntervalLookbackDays(),
   };
 }
 

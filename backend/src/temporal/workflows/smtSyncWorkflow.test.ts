@@ -24,7 +24,8 @@ describe('smtSyncWorkflow', () => {
   });
 
   async function runWorkflow(
-    activities: Record<string, (...args: never[]) => Promise<unknown>>
+    activities: Record<string, (...args: never[]) => Promise<unknown>>,
+    input: { forceOdr?: boolean } = {}
   ) {
     const { client, nativeConnection } = testEnv;
     const worker = await Worker.create({
@@ -38,7 +39,7 @@ describe('smtSyncWorkflow', () => {
       client.workflow.execute(smtSyncWorkflow, {
         taskQueue: 'test-smt-sync',
         workflowId: `test-smt-sync-${Date.now()}-${Math.random()}`,
-        args: [{}],
+        args: [input],
       })
     );
   }
@@ -93,6 +94,37 @@ describe('smtSyncWorkflow', () => {
       status: SmtSyncStatus.success,
       recordsCount: 7,
     });
+  });
+
+  it('records ODR timeout as partial warning without failing primary sync', async () => {
+    const logged: Array<{ status: SmtSyncStatus; recordsCount: number; error?: string }> = [];
+
+    const result = await runWorkflow({
+      checkSmtConfigured: async () => true,
+      resolveMeter: async () => meter,
+      syncMonthlyReadings: async () => 12,
+      syncIntervalReadings: async () => 96,
+      shouldRunOdr: async () => true,
+      syncOnDemandReading: async () => {
+        throw new Error('On-demand meter read did not complete in time');
+      },
+      logSyncResult: async (status, recordsCount, error) => {
+        logged.push({ status, recordsCount, error });
+      },
+    });
+
+    expect(result).toEqual({
+      status: SmtSyncStatus.partial,
+      recordsCount: 108,
+      error: 'On-demand meter read did not complete in time',
+    });
+    expect(logged).toEqual([
+      {
+        status: SmtSyncStatus.partial,
+        recordsCount: 108,
+        error: 'On-demand meter read did not complete in time',
+      },
+    ]);
   });
 
   it('logs and returns error when an activity fails', async () => {

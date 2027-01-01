@@ -20,6 +20,10 @@ describe('getIntegrationDotClass', () => {
   it('returns amber when the latest sync was skipped', () => {
     expect(getIntegrationDotClass(true, 'skipped')).toBe('bg-amber-400');
   });
+
+  it('returns amber when the latest sync completed with warnings', () => {
+    expect(getIntegrationDotClass(true, 'partial')).toBe('bg-amber-400');
+  });
 });
 
 describe('getIntegrationStatusTitle', () => {
@@ -32,6 +36,18 @@ describe('getIntegrationStatusTitle', () => {
   it('returns a success message when sync is healthy', () => {
     expect(getIntegrationStatusTitle(true, 'success', null)).toBe(
       'Синхронизация работает'
+    );
+  });
+
+  it('returns a warning title when sync is partial', () => {
+    expect(
+      getIntegrationStatusTitle(
+        true,
+        'partial',
+        'On-demand meter read did not complete in time'
+      )
+    ).toBe(
+      'Синхронизация с предупреждением: On-demand meter read did not complete in time'
     );
   });
 });

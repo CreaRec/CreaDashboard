@@ -1,6 +1,6 @@
 import {
-  ODR_MAX_POLLS,
-  ODR_POLL_INTERVAL_MS,
+  getOdrMaxPolls,
+  getOdrPollIntervalMs,
   SMT_API_BASE,
   SMT_AUTH_ENDPOINT,
   SMT_CLIENT_HEADERS,
@@ -199,10 +199,16 @@ export class PortalClient {
     return parseIntervalResponse(payload);
   }
 
-  async fetchCurrentReading(meter: SmtMeter): Promise<SmtCurrentReading> {
+  async fetchCurrentReading(
+    meter: SmtMeter,
+    options: { onPoll?: () => void } = {}
+  ): Promise<SmtCurrentReading> {
     if (!meter.meterNumber) {
       throw new SmtApiError('Meter number is required for on-demand reads');
     }
+
+    const maxPolls = getOdrMaxPolls();
+    const pollIntervalMs = getOdrPollIntervalMs();
 
     await this.request<unknown>('/ondemandread', {
       ESIID: meter.esiid,
@@ -211,12 +217,15 @@ export class PortalClient {
 
     log.debug('On-demand read requested, polling for result', {
       esiid: meter.esiid,
-      maxPolls: ODR_MAX_POLLS,
+      maxPolls,
+      pollIntervalMs,
     });
 
-    for (let attempt = 0; attempt < ODR_MAX_POLLS; attempt += 1) {
+    for (let attempt = 0; attempt < maxPolls; attempt += 1) {
+      options.onPoll?.();
+
       if (attempt > 0) {
-        await sleep(ODR_POLL_INTERVAL_MS);
+        await sleep(pollIntervalMs);
       }
 
       const payload = await this.request<unknown>('/usage/latestodrread', {
@@ -235,7 +244,7 @@ export class PortalClient {
       log.debug('On-demand read pending', { attempt: attempt + 1 });
     }
 
-    log.warn('On-demand read timed out', { esiid: meter.esiid, polls: ODR_MAX_POLLS });
+    log.warn('On-demand read timed out', { esiid: meter.esiid, polls: maxPolls });
     throw new SmtApiError('On-demand meter read did not complete in time');
   }
 }

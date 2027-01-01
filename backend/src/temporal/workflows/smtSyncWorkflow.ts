@@ -22,7 +22,7 @@ const {
   shouldRunOdr,
   logSyncResult,
 } = proxyActivities<typeof activities>({
-  startToCloseTimeout: '2 minutes',
+  startToCloseTimeout: '3 minutes',
   retry: {
     maximumAttempts: 3,
     backoffCoefficient: 2,
@@ -30,12 +30,13 @@ const {
   },
 });
 
+// ODR waits up to ~3 minutes with heartbeats; avoid retries so we do not
+// submit another on-demand read after a timeout. Hourly schedule uses SKIP.
 const { syncOnDemandReading } = proxyActivities<typeof activities>({
-  startToCloseTimeout: '90 seconds',
+  startToCloseTimeout: '5 minutes',
+  heartbeatTimeout: '45 seconds',
   retry: {
-    maximumAttempts: 2,
-    backoffCoefficient: 2,
-    initialInterval: '10 seconds',
+    maximumAttempts: 1,
   },
 });
 
@@ -68,9 +69,23 @@ export async function smtSyncWorkflow(
     recordsCount += await syncMonthlyReadings(meter.esiid);
     recordsCount += await syncIntervalReadings(meter.esiid);
 
-    const runOdr = await shouldRunOdr(meter.esiid, input.forceOdr === true);
-    if (runOdr) {
-      recordsCount += await syncOnDemandReading(meter);
+    let odrWarning: string | undefined;
+    try {
+      const runOdr = await shouldRunOdr(meter.esiid, input.forceOdr === true);
+      if (runOdr) {
+        recordsCount += await syncOnDemandReading(meter);
+      }
+    } catch (odrError) {
+      odrWarning = getErrorMessage(odrError);
+    }
+
+    if (odrWarning) {
+      await logSyncResult(SmtSyncStatus.partial, recordsCount, odrWarning);
+      return {
+        status: SmtSyncStatus.partial,
+        recordsCount,
+        error: odrWarning,
+      };
     }
 
     await logSyncResult(SmtSyncStatus.success, recordsCount);
