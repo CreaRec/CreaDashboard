@@ -42,6 +42,20 @@ water restrictions) run as Temporal schedules in the worker and write to Postgre
 - Namespace history retention defaults to **14 days**. On worker startup the
   worker creates/updates `TEMPORAL_NAMESPACE` with
   `TEMPORAL_RETENTION_DAYS` (idempotent).
+- Grafana persistent-failure probe: `GET /api/utilities/sync-health` (same
+  `/api` path via nginx). `failing=1` only when
+  `consecutiveFailures >= SYNC_FAILING_MIN_CONSECUTIVE` (default 3) **and**
+  `hoursSinceSuccess` is past the per-source threshold (or never succeeded).
+  SMT `partial` counts as success.
+
+| Env var | Default | Purpose |
+|---------|---------|---------|
+| `SYNC_FAILING_MIN_CONSECUTIVE` | `3` | Min consecutive `error` runs before `failing` can be 1 |
+| `SYNC_HEALTH_THRESHOLD_HOURS_SMT` | `6` | SMT hours-since-success threshold |
+| `SYNC_HEALTH_THRESHOLD_HOURS_WATER` | `24` | WaterSmart threshold |
+| `SYNC_HEALTH_THRESHOLD_HOURS_CHAMPION` | `48` | Champion threshold |
+| `SYNC_HEALTH_THRESHOLD_HOURS_ATMOS` | `48` | Atmos threshold |
+| `SYNC_HEALTH_THRESHOLD_HOURS_RESTRICTIONS` | `48` | Restrictions threshold |
 
 ### Smart Meter Texas
 

@@ -138,6 +138,17 @@ docker compose -f docker-compose.prod.yml exec temporal \
   temporal operator namespace describe --namespace default
 ```
 
+### Grafana sync-health alert
+
+Read-only probe (proxied like other `/api` routes):
+
+`GET http://192.168.1.135:3080/api/utilities/sync-health`
+
+Alert on `sources[].failing == 1` for persistent failures only (consecutive
+errors past the age threshold). Thresholds:
+`SYNC_FAILING_MIN_CONSECUTIVE`, `SYNC_HEALTH_THRESHOLD_HOURS_*` (see README /
+`.env.example`).
+
 ## GitHub Actions secrets
 
 | Secret | Purpose |

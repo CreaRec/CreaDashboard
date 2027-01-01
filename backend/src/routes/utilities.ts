@@ -8,6 +8,7 @@ import { isWaterSmartConfigured } from '../services/waterSmart/types';
 import { getWaterSmartStatus } from '../services/waterSmart/sync';
 import { isAtmosConfigured } from '../services/atmosEnergy/types';
 import { formatUtilityMonth } from '../services/smartMeterTexas/transform';
+import { getSyncHealth } from '../services/syncHealth';
 
 const router = Router();
 const log = createLogger('utilities');
@@ -20,6 +21,21 @@ const utilityMeta: Record<
   water: { label: 'Вода', unit: 'gal', currency: 'USD' },
   gas: { label: 'Газ', unit: 'CCF', currency: 'USD' },
 };
+
+/**
+ * Read-only Grafana-oriented health for persistent utility sync failures.
+ * Uses existing *SyncLog tables; partial counts as success.
+ */
+router.get('/sync-health', async (_req, res) => {
+  log.debug('GET /sync-health');
+  try {
+    const health = await getSyncHealth();
+    res.json(health);
+  } catch (error) {
+    log.error('Failed to fetch sync health', error);
+    res.status(500).json({ error: 'Failed to fetch sync health' });
+  }
+});
 
 router.get('/', async (_req, res) => {
   log.debug('GET /');
