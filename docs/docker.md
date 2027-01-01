@@ -73,7 +73,9 @@ POSTGRES_DB=crea_dashboard
 `POSTGRES_PASSWORD` must match the password embedded in any `DATABASE_URL` you
 keep for reference. Compose overrides `DATABASE_URL` and `TEMPORAL_ADDRESS` for
 `migrate` / `api` / `worker` to the Docker service hostnames (`postgres`,
-`temporal`).
+`temporal`). The worker also receives `TEMPORAL_RETENTION_DAYS` (default `14`)
+and applies that retention to `TEMPORAL_NAMESPACE` on every startup
+(create-or-update; no manual `temporal operator namespace update` needed after deploy).
 
 Do **not** delete `data/postgres` — that is the production database volume.
 
@@ -119,6 +121,21 @@ docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs -f
 docker compose -f docker-compose.prod.yml logs --tail=100 api worker web
 docker compose -f docker-compose.prod.yml restart api worker
+```
+
+### Temporal failures and retention
+
+Failed utility syncs show as **Failed** in Temporal UI (http://192.168.1.135:8080).
+Schedules are not paused on failure. SMT ODR-only issues remain `partial` /
+Completed.
+
+History retention is set by the worker from `TEMPORAL_RETENTION_DAYS` (default 14).
+To change it: set the env in server `.env`, then `docker compose ... up -d worker`
+(or full stack). Optional verification:
+
+```sh
+docker compose -f docker-compose.prod.yml exec temporal \
+  temporal operator namespace describe --namespace default
 ```
 
 ## GitHub Actions secrets

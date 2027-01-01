@@ -1,5 +1,6 @@
 import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WorkflowFailedError } from '@temporalio/client';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
 import { Worker } from '@temporalio/worker';
 import { SmtSyncStatus } from '@prisma/client';
@@ -65,20 +66,28 @@ describe('waterSyncWorkflow', () => {
     });
   });
 
-  it('logs and returns error when an activity fails', async () => {
-    const result = await runWorkflow({
-      checkWaterSmartConfigured: async () => true,
-      resolveWaterAccount: async () => {
-        throw new Error('portal unavailable');
-      },
-      syncWaterReadings: async () => 0,
-      logWaterSyncResult: async () => undefined,
-    });
+  it('logs error then fails the workflow when an activity fails', async () => {
+    const logged: Array<{ status: SmtSyncStatus; recordsCount: number; error?: string }> = [];
 
-    expect(result).toEqual({
-      status: SmtSyncStatus.error,
-      recordsCount: 0,
-      error: 'portal unavailable',
-    });
+    await expect(
+      runWorkflow({
+        checkWaterSmartConfigured: async () => true,
+        resolveWaterAccount: async () => {
+          throw new Error('portal unavailable');
+        },
+        syncWaterReadings: async () => 0,
+        logWaterSyncResult: async (status, recordsCount, error) => {
+          logged.push({ status, recordsCount, error });
+        },
+      })
+    ).rejects.toBeInstanceOf(WorkflowFailedError);
+
+    expect(logged).toEqual([
+      {
+        status: SmtSyncStatus.error,
+        recordsCount: 0,
+        error: 'portal unavailable',
+      },
+    ]);
   });
 });

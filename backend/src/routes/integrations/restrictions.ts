@@ -5,6 +5,7 @@ import { broadcastDashboardUpdate } from '../../lib/realtime';
 import { getRestrictionsSyncStatus } from '../../services/restrictions/sync';
 import { getTemporalClient } from '../../temporal/client';
 import { RESTRICTIONS_SYNC_WORKFLOW, TEMPORAL_TASK_QUEUE } from '../../temporal/config';
+import { sendSyncRouteError } from './syncRouteErrors';
 
 const router = Router();
 const log = createLogger('restrictions-integration');
@@ -46,8 +47,7 @@ router.post('/sync', async (_req, res) => {
 
     res.json(result);
   } catch (error) {
-    log.error('Failed to sync restrictions data', error);
-    res.status(503).json({ error: 'Temporal is unavailable or sync failed to start' });
+    sendSyncRouteError(res, error, log, 'restrictions');
   }
 });
 

@@ -35,6 +35,13 @@ import {
 
 const log = createLogger('temporal-schedule');
 
+/** Schedules must keep firing after a Failed run (failures are visible in UI/metrics). */
+const SYNC_SCHEDULE_POLICIES = {
+  overlap: ScheduleOverlapPolicy.SKIP,
+  catchupWindow: '1 day' as const,
+  pauseOnFailure: false,
+};
+
 function isScheduleAlreadyExists(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false;
@@ -89,10 +96,7 @@ export async function ensureSmtSyncSchedule(client?: Client): Promise<void> {
       args: [{}],
       workflowId: SMT_SYNC_SCHEDULED_WORKFLOW_ID,
     },
-    policies: {
-      overlap: ScheduleOverlapPolicy.SKIP,
-      catchupWindow: '1 day' as const,
-    },
+    policies: SYNC_SCHEDULE_POLICIES,
   };
 
   try {
@@ -141,10 +145,7 @@ export async function ensureWaterSyncSchedule(client?: Client): Promise<void> {
       args: [],
       workflowId: WATER_SYNC_SCHEDULED_WORKFLOW_ID,
     },
-    policies: {
-      overlap: ScheduleOverlapPolicy.SKIP,
-      catchupWindow: '1 day' as const,
-    },
+    policies: SYNC_SCHEDULE_POLICIES,
   };
 
   try {
@@ -193,10 +194,7 @@ export async function ensureAtmosSyncSchedule(client?: Client): Promise<void> {
       args: [],
       workflowId: ATMOS_SYNC_SCHEDULED_WORKFLOW_ID,
     },
-    policies: {
-      overlap: ScheduleOverlapPolicy.SKIP,
-      catchupWindow: '1 day' as const,
-    },
+    policies: SYNC_SCHEDULE_POLICIES,
   };
 
   try {
@@ -245,10 +243,7 @@ export async function ensureChampionSyncSchedule(client?: Client): Promise<void>
       args: [],
       workflowId: CHAMPION_SYNC_SCHEDULED_WORKFLOW_ID,
     },
-    policies: {
-      overlap: ScheduleOverlapPolicy.SKIP,
-      catchupWindow: '1 day' as const,
-    },
+    policies: SYNC_SCHEDULE_POLICIES,
   };
 
   try {
@@ -297,10 +292,7 @@ export async function ensureRestrictionsSyncSchedule(client?: Client): Promise<v
       args: [],
       workflowId: RESTRICTIONS_SYNC_SCHEDULED_WORKFLOW_ID,
     },
-    policies: {
-      overlap: ScheduleOverlapPolicy.SKIP,
-      catchupWindow: '1 day' as const,
-    },
+    policies: SYNC_SCHEDULE_POLICIES,
   };
 
   try {

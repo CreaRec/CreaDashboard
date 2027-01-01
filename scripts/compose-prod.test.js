@@ -51,6 +51,7 @@ test('docker-compose.prod.yml passes docker compose config', { skip: !dockerComp
     assert.match(rendered, /crea-dashboard-migrate/);
     assert.match(rendered, /postgres:5432/);
     assert.match(rendered, /temporal:7233/);
+    assert.match(rendered, /TEMPORAL_RETENTION_DAYS:\s*["']?14["']?/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

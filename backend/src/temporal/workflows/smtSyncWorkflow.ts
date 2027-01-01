@@ -1,18 +1,8 @@
-import { ActivityFailure, proxyActivities } from '@temporalio/workflow';
+import { proxyActivities } from '@temporalio/workflow';
 import { SmtSyncStatus } from '@prisma/client';
 import type * as activities from '../activities/smtSyncActivities';
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof ActivityFailure && error.cause instanceof Error) {
-    return error.cause.message;
-  }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return 'Unknown sync error';
-}
+import { SYNC_ACTIVITY_RETRY } from './activityOptions';
+import { getErrorMessage } from './errorMessage';
 
 const {
   checkSmtConfigured,
@@ -23,11 +13,7 @@ const {
   logSyncResult,
 } = proxyActivities<typeof activities>({
   startToCloseTimeout: '3 minutes',
-  retry: {
-    maximumAttempts: 3,
-    backoffCoefficient: 2,
-    initialInterval: '5 seconds',
-  },
+  retry: SYNC_ACTIVITY_RETRY,
 });
 
 // ODR waits up to ~3 minutes with heartbeats; avoid retries so we do not
@@ -93,6 +79,8 @@ export async function smtSyncWorkflow(
   } catch (error) {
     const message = getErrorMessage(error);
     await logSyncResult(SmtSyncStatus.error, recordsCount, message);
-    return { status: SmtSyncStatus.error, recordsCount, error: message };
+    // Re-throw so Temporal marks the workflow Failed (visible in UI/metrics).
+    // ODR-only problems above stay Completed with status=partial.
+    throw error;
   }
 }

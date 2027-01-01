@@ -84,6 +84,7 @@ describe('ensureSmtSyncSchedule', () => {
       policies: {
         overlap: ScheduleOverlapPolicy.SKIP,
         catchupWindow: '1 day' as const,
+        pauseOnFailure: false,
       },
     });
   });

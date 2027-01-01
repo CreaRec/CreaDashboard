@@ -1,6 +1,24 @@
 export const TEMPORAL_ADDRESS = process.env.TEMPORAL_ADDRESS ?? 'localhost:7233';
 export const TEMPORAL_NAMESPACE = process.env.TEMPORAL_NAMESPACE ?? 'default';
 export const TEMPORAL_TASK_QUEUE = process.env.TEMPORAL_TASK_QUEUE ?? 'smt-sync';
+
+/** Workflow history retention in days (default 14). Read at call time for tests/deploy. */
+export function getTemporalRetentionDays(): number {
+  const raw = process.env.TEMPORAL_RETENTION_DAYS;
+  if (raw === undefined || raw.trim() === '') {
+    return 14;
+  }
+
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    throw new Error(
+      `TEMPORAL_RETENTION_DAYS must be a positive integer, got: ${raw}`
+    );
+  }
+
+  return parsed;
+}
+
 export const SMT_SYNC_SCHEDULE_ID = 'smt-sync-schedule';
 export const SMT_SYNC_WORKFLOW = 'smtSyncWorkflow';
 export const SMT_SYNC_SCHEDULED_WORKFLOW_ID = 'smt-sync-scheduled';

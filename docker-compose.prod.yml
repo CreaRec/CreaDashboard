@@ -94,6 +94,7 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-crea}:${POSTGRES_PASSWORD:-crea}@postgres:5432/${POSTGRES_DB:-crea_dashboard}
       TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_RETENTION_DAYS: ${TEMPORAL_RETENTION_DAYS:-14}
     command: ["node", "dist/temporal/worker.js"]
 
   web:
