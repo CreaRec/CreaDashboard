@@ -32,6 +32,7 @@ enum SmtSyncStatus {
   success
   error
   skipped
+  partial
 }
 
 model WidgetLayout {

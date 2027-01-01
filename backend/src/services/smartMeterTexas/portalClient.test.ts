@@ -15,6 +15,10 @@ const config = {
   username: 'user@example.com',
   password: 'secret',
   syncIntervalMinutes: 60,
+  odrMinIntervalHours: 4,
+  odrMaxWaitMs: 180_000,
+  odrPollIntervalMs: 15_000,
+  intervalLookbackDays: 5,
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
