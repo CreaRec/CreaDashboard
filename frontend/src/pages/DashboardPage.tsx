@@ -10,7 +10,6 @@ import ElectricityMonthlyCard from '../components/utilities/ElectricityMonthlyCa
 import ElectricityBillsCard from '../components/utilities/ElectricityBillsCard';
 import ElectricityIntervalsCard from '../components/utilities/ElectricityIntervalsCard';
 import ElectricityCurrentCard from '../components/utilities/ElectricityCurrentCard';
-import CalendarWidget from '../components/calendar/CalendarWidget';
 import RemindersList from '../components/reminders/RemindersList';
 import NotesPanel from '../components/notes/NotesPanel';
 import LocalRestrictionsCard from '../components/restrictions/LocalRestrictionsCard';
@@ -31,7 +30,6 @@ export default function DashboardPage() {
     gasMonthly,
     gasBills,
     restrictions,
-    calendar,
     reminders,
     notes,
     loading: dataLoading,
@@ -66,7 +64,6 @@ export default function DashboardPage() {
       gasMonthly: <GasMonthlyCard data={gasMonthly} />,
       gasBills: <GasBillsCard data={gasBills} />,
       localRestrictions: <LocalRestrictionsCard data={restrictions} />,
-      calendar: <CalendarWidget events={calendar} />,
       reminders: <RemindersList reminders={reminders} />,
       notes: <NotesPanel notes={notes} />,
     };
@@ -84,7 +81,6 @@ export default function DashboardPage() {
     gasMonthly,
     gasBills,
     restrictions,
-    calendar,
     reminders,
     notes,
   ]);

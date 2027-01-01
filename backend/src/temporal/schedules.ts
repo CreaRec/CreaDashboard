@@ -1,4 +1,9 @@
-import { Client, Connection, ScheduleOverlapPolicy } from '@temporalio/client';
+import {
+  Client,
+  Connection,
+  ScheduleNotFoundError,
+  ScheduleOverlapPolicy,
+} from '@temporalio/client';
 import { createLogger } from '../lib/logger';
 import { getSmtConfig } from '../services/smartMeterTexas/types';
 import { getWaterSmartConfig } from '../services/waterSmart/types';
@@ -6,7 +11,6 @@ import { getAtmosConfig } from '../services/atmosEnergy/types';
 import { getChampionConfig } from '../services/championEnergy/types';
 import { isOpenAiConfigured } from '../lib/openai/client';
 import { getRestrictionsConfig } from '../services/restrictions/types';
-import { getAppleCalendarConfig } from '../services/appleCalendar/types';
 import {
   ATMOS_SYNC_SCHEDULED_WORKFLOW_ID,
   ATMOS_SYNC_SCHEDULE_ID,
@@ -17,9 +21,7 @@ import {
   RESTRICTIONS_SYNC_SCHEDULED_WORKFLOW_ID,
   RESTRICTIONS_SYNC_SCHEDULE_ID,
   RESTRICTIONS_SYNC_WORKFLOW,
-  CALENDAR_SYNC_SCHEDULED_WORKFLOW_ID,
   CALENDAR_SYNC_SCHEDULE_ID,
-  CALENDAR_SYNC_WORKFLOW,
   SMT_SYNC_SCHEDULED_WORKFLOW_ID,
   SMT_SYNC_SCHEDULE_ID,
   SMT_SYNC_WORKFLOW,
@@ -42,6 +44,21 @@ function isScheduleAlreadyExists(error: unknown): boolean {
     error.name === 'ScheduleAlreadyRunning' ||
     error.message.includes('already exists') ||
     error.message.includes('AlreadyExists')
+  );
+}
+
+function isScheduleNotFound(error: unknown): boolean {
+  if (error instanceof ScheduleNotFoundError) {
+    return true;
+  }
+
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return (
+    error.name === 'ScheduleNotFoundError' ||
+    /schedule.*not found/i.test(error.message)
   );
 }
 
@@ -305,14 +322,11 @@ export async function ensureRestrictionsSyncSchedule(client?: Client): Promise<v
   }
 }
 
-export async function ensureCalendarSyncSchedule(client?: Client): Promise<void> {
-  const config = getAppleCalendarConfig();
-  if (!config) {
-    log.debug('Calendar sync schedule not created: not configured');
-    return;
-  }
-
-  const intervalMinutes = Math.max(config.syncIntervalMinutes, 1);
+/**
+ * Removes the legacy Apple Calendar Temporal schedule if it still exists.
+ * Idempotent: NotFound is ignored so redeploys stay safe after the first delete.
+ */
+export async function deleteCalendarSyncSchedule(client?: Client): Promise<void> {
   const temporalClient =
     client ??
     new Client({
@@ -320,39 +334,18 @@ export async function ensureCalendarSyncSchedule(client?: Client): Promise<void>
       namespace: TEMPORAL_NAMESPACE,
     });
 
-  const scheduleSpec = {
-    scheduleId: CALENDAR_SYNC_SCHEDULE_ID,
-    spec: {
-      intervals: [{ every: `${intervalMinutes} minutes` as `${number} minutes` }],
-    },
-    action: {
-      type: 'startWorkflow' as const,
-      workflowType: CALENDAR_SYNC_WORKFLOW,
-      taskQueue: TEMPORAL_TASK_QUEUE,
-      args: [],
-      workflowId: CALENDAR_SYNC_SCHEDULED_WORKFLOW_ID,
-    },
-    policies: {
-      overlap: ScheduleOverlapPolicy.SKIP,
-      catchupWindow: '1 day' as const,
-    },
-  };
-
   try {
-    await temporalClient.schedule.create(scheduleSpec);
-    log.info('Calendar sync schedule created', { intervalMinutes });
+    const handle = temporalClient.schedule.getHandle(CALENDAR_SYNC_SCHEDULE_ID);
+    await handle.delete();
+    log.info('Calendar sync schedule deleted', { scheduleId: CALENDAR_SYNC_SCHEDULE_ID });
   } catch (error) {
-    if (!isScheduleAlreadyExists(error)) {
-      throw error;
+    if (isScheduleNotFound(error)) {
+      log.debug('Calendar sync schedule already absent', {
+        scheduleId: CALENDAR_SYNC_SCHEDULE_ID,
+      });
+      return;
     }
 
-    const handle = temporalClient.schedule.getHandle(CALENDAR_SYNC_SCHEDULE_ID);
-    await handle.update((previous) => ({
-      ...previous,
-      spec: scheduleSpec.spec,
-      action: scheduleSpec.action,
-      policies: scheduleSpec.policies,
-    }));
-    log.info('Calendar sync schedule updated', { intervalMinutes });
+    throw error;
   }
 }

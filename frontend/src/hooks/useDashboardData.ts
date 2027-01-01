@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  fetchCalendar,
   fetchNotes,
   fetchReminders,
   fetchUtilities,
@@ -19,7 +18,6 @@ import {
   subscribeToDashboardEvents,
 } from '../api/events';
 import type {
-  CalendarEvent,
   ElectricityCurrentData,
   ElectricityBillsData,
   ElectricityIntervalsData,
@@ -47,7 +45,6 @@ async function fetchAllDashboardData() {
     waterDailyData,
     gasMonthlyData,
     gasBillsData,
-    calendarData,
     remindersData,
     notesData,
     restrictionsData,
@@ -62,7 +59,6 @@ async function fetchAllDashboardData() {
     fetchWaterDaily(),
     fetchGasMonthly(),
     fetchGasBills(),
-    fetchCalendar(),
     fetchReminders(),
     fetchNotes(),
     fetchRestrictions(),
@@ -79,7 +75,6 @@ async function fetchAllDashboardData() {
     waterDaily: waterDailyData,
     gasMonthly: gasMonthlyData,
     gasBills: gasBillsData,
-    calendar: calendarData,
     reminders: remindersData,
     notes: notesData,
     restrictions: restrictionsData,
@@ -101,7 +96,6 @@ export function useDashboardData() {
   const [gasMonthly, setGasMonthly] = useState<GasMonthlyData | null>(null);
   const [gasBills, setGasBills] = useState<GasBillsData | null>(null);
   const [restrictions, setRestrictions] = useState<RestrictionsData | null>(null);
-  const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,7 +126,6 @@ export function useDashboardData() {
           setGasMonthly(data.gasMonthly);
           setGasBills(data.gasBills);
           setRestrictions(data.restrictions);
-          setCalendar(data.calendar);
           setReminders(data.reminders);
           setNotes(data.notes);
           setLastUpdatedAt(new Date());
@@ -179,7 +172,6 @@ export function useDashboardData() {
     gasMonthly,
     gasBills,
     restrictions,
-    calendar,
     reminders,
     notes,
     loading,

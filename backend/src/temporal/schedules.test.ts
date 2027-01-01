@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ScheduleOverlapPolicy } from '@temporalio/client';
+import { ScheduleNotFoundError, ScheduleOverlapPolicy } from '@temporalio/client';
 
 const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
 const mockGetHandle = vi.fn();
 
 vi.mock('../services/smartMeterTexas/types', () => ({
@@ -26,8 +27,9 @@ vi.mock('@temporalio/client', async () => {
 });
 
 import { getSmtConfig } from '../services/smartMeterTexas/types';
-import { ensureSmtSyncSchedule } from './schedules';
+import { deleteCalendarSyncSchedule, ensureSmtSyncSchedule } from './schedules';
 import {
+  CALENDAR_SYNC_SCHEDULE_ID,
   SMT_SYNC_SCHEDULED_WORKFLOW_ID,
   SMT_SYNC_SCHEDULE_ID,
   SMT_SYNC_WORKFLOW,
@@ -103,5 +105,54 @@ describe('ensureSmtSyncSchedule', () => {
 
     expect(mockGetHandle).toHaveBeenCalledWith(SMT_SYNC_SCHEDULE_ID);
     expect(mockUpdate).toHaveBeenCalled();
+  });
+});
+
+describe('deleteCalendarSyncSchedule', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetHandle.mockReturnValue({ delete: mockDelete });
+  });
+
+  it('deletes the legacy calendar schedule when present', async () => {
+    mockDelete.mockResolvedValue(undefined);
+
+    await deleteCalendarSyncSchedule({
+      schedule: {
+        create: mockCreate,
+        getHandle: mockGetHandle,
+      },
+    } as never);
+
+    expect(mockGetHandle).toHaveBeenCalledWith(CALENDAR_SYNC_SCHEDULE_ID);
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores ScheduleNotFoundError so bootstrap stays idempotent', async () => {
+    mockDelete.mockRejectedValue(
+      new ScheduleNotFoundError('Schedule not found', CALENDAR_SYNC_SCHEDULE_ID)
+    );
+
+    await expect(
+      deleteCalendarSyncSchedule({
+        schedule: {
+          create: mockCreate,
+          getHandle: mockGetHandle,
+        },
+      } as never)
+    ).resolves.toBeUndefined();
+  });
+
+  it('rethrows unexpected delete failures', async () => {
+    mockDelete.mockRejectedValue(new Error('temporal unavailable'));
+
+    await expect(
+      deleteCalendarSyncSchedule({
+        schedule: {
+          create: mockCreate,
+          getHandle: mockGetHandle,
+        },
+      } as never)
+    ).rejects.toThrow('temporal unavailable');
   });
 });

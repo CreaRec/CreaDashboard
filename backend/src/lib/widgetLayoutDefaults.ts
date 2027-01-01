@@ -9,7 +9,6 @@ export const DEFAULT_WIDGET_ORDER: WidgetId[] = [
   WidgetId.gasMonthly,
   WidgetId.gasBills,
   WidgetId.localRestrictions,
-  WidgetId.calendar,
   WidgetId.reminders,
   WidgetId.notes,
   WidgetId.electricityIntervals,
