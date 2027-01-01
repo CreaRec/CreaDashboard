@@ -8,6 +8,7 @@ import {
   SMT_SYNC_WORKFLOW,
   TEMPORAL_TASK_QUEUE,
 } from '../../temporal/config';
+import { sendSyncRouteError } from './syncRouteErrors';
 
 const router = Router();
 const log = createLogger('smt');
@@ -50,8 +51,7 @@ router.post('/sync', async (req, res) => {
 
     res.json(result);
   } catch (error) {
-    log.error('Failed to sync SMT data', error);
-    res.status(503).json({ error: 'Temporal is unavailable or sync failed to start' });
+    sendSyncRouteError(res, error, log, 'SMT');
   }
 });
 

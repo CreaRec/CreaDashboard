@@ -3,6 +3,7 @@ import { createLogger } from '../lib/logger';
 import { ensureAppTimeZone } from '../lib/timezone';
 import * as activities from './activities';
 import { TEMPORAL_ADDRESS, TEMPORAL_NAMESPACE, TEMPORAL_TASK_QUEUE } from './config';
+import { ensureNamespaceRetention } from './namespace';
 import { ensureSmtSyncSchedule, ensureWaterSyncSchedule, ensureAtmosSyncSchedule, ensureChampionSyncSchedule, ensureRestrictionsSyncSchedule, deleteCalendarSyncSchedule } from './schedules';
 import { getTemporalClient } from './client';
 
@@ -44,6 +45,7 @@ async function runWorker(): Promise<void> {
   });
 
   const client = await getTemporalClient();
+  await ensureNamespaceRetention(client);
   await ensureSmtSyncSchedule(client);
   await ensureWaterSyncSchedule(client);
   await ensureAtmosSyncSchedule(client);

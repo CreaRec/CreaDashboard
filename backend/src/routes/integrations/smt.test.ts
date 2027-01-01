@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SmtSyncStatus } from '@prisma/client';
+import { WorkflowFailedError } from '@temporalio/client';
+import { RetryState } from '@temporalio/common';
 import express from 'express';
 import request from 'supertest';
 
@@ -61,6 +63,30 @@ describe('POST /api/integrations/smt/sync', () => {
 
     expect(response.body).toEqual({
       error: 'Temporal is unavailable or sync failed to start',
+    });
+  });
+
+  it('returns 502 when the workflow fails after running', async () => {
+    const execute = vi.fn().mockRejectedValue(
+      new WorkflowFailedError(
+        'Workflow execution failed',
+        new Error('portal unavailable'),
+        RetryState.NON_RETRYABLE_FAILURE
+      )
+    );
+
+    vi.mocked(getTemporalClient).mockResolvedValue({
+      workflow: { execute },
+    } as never);
+
+    const response = await request(createApp())
+      .post('/api/integrations/smt/sync')
+      .send({})
+      .expect(502);
+
+    expect(response.body).toEqual({
+      status: 'error',
+      error: 'portal unavailable',
     });
   });
 });

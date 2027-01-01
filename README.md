@@ -26,7 +26,24 @@ Local Postgres/Temporal: `npm run db:up` (uses [`docker-compose.yml`](docker-com
 npm test
 ```
 
-## Smart Meter Texas sync
+## Temporal utility syncs
+
+Utility integrations (Smart Meter Texas, Champion Energy, WaterSmart, Atmos Energy,
+water restrictions) run as Temporal schedules in the worker and write to Postgres.
+
+- A real sync failure is recorded in the DB (`status=error`) and the workflow ends
+  as **Failed** so Temporal UI/metrics show it. Schedules keep running
+  (`pauseOnFailure: false`, overlap `SKIP`).
+- Activity retries: up to 3 attempts with exponential backoff. Auth/parse errors
+  (`SmtAuthError`, `WaterSmartAuthError`, `AtmosAuthError`, `AtmosParseError`,
+  `ChampionAuthError`) are non-retryable.
+- **SMT ODR is optional:** after monthly/interval usage is saved, an ODR timeout
+  or failure is logged as `partial` and does **not** fail the workflow.
+- Namespace history retention defaults to **14 days**. On worker startup the
+  worker creates/updates `TEMPORAL_NAMESPACE` with
+  `TEMPORAL_RETENTION_DAYS` (idempotent).
+
+### Smart Meter Texas
 
 Hourly Temporal sync pulls monthly + interval usage as the primary result. On-demand
 reads (ODR) are optional: a timeout or failure is logged as `partial` and does not
@@ -42,6 +59,7 @@ fail the sync after usage data is saved. The schedule overlap policy remains `SK
 | `SMT_ODR_POLL_INTERVAL_MS` | `15000` | Delay between ODR status polls |
 | `SMT_INTERVAL_LOOKBACK_DAYS` | `5` | Rolling local-day window for 15-min intervals |
 | `ELECTRICITY_RATE_PER_KWH` | — | Estimated cost when Champion bills are absent |
+| `TEMPORAL_RETENTION_DAYS` | `14` | Workflow history retention for the Temporal namespace |
 
 ## Project structure
 
